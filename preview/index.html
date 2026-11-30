@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SAAAMA Hub">
 <title>Studio SAAAMA · Project Hub</title>
-<script>window.HUB_API = "https://script.google.com/macros/s/AKfycbyP2jilSa_YoqVroYIaqd3am96WO_LP7cX2ytUKd4uJmd7f8K-Mi6rcpJUT9Yz5IXza/exec"; window.HUB_VERSION = "20261124-171651"; window.HUB_STORE_PREFIX = "saaamapv:";</script>
+<script>window.HUB_API = "https://script.google.com/macros/s/AKfycbyP2jilSa_YoqVroYIaqd3am96WO_LP7cX2ytUKd4uJmd7f8K-Mi6rcpJUT9Yz5IXza/exec"; window.HUB_VERSION = "20261130-202251"; window.HUB_STORE_PREFIX = "saaamapv:";</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.3.0/latin-300.css">
@@ -160,6 +160,18 @@ a { color: var(--ink); text-underline-offset: 3px; }
 a.nav-item { text-decoration: none; }
 .nav-item .ext { margin-left: auto; font-size: 12px; color: rgba(255,255,255,.55); }
 .fee-host { height: 100vh; height: 100dvh; background: #3B5E45; }
+/* SAAAMA App */
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.app-grid > .app-card { margin: 0; }
+.app-card { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+.app-card h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink); }
+.app-card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.app-mark { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.app-mark svg { width: 24px; height: 24px; }
+.app-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.app-meta { font-size: 13px; color: var(--muted); }
+.app-ver { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 3px; background: var(--cream); color: var(--ink); }
+.app-only { font-size: 12.5px; color: var(--muted); }
 .fee-host iframe { border: 0; width: 100%; height: 100%; display: block; }
 @media (max-width: 820px) { .fee-host { height: calc(100vh - 56px); height: calc(100dvh - 56px); } }
 .nav-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.16); }
@@ -1409,6 +1421,7 @@ function startView() {
   const last = store.get('view');
   if (last && last.indexOf('p:') === 0 && S.projects.some(p => p.id === last.slice(2))) openProject(last.slice(2));
   else if (last === 'me') go('me');
+  else if (last === 'apps') go('apps');
   else if (last === 'fee' && feeAllowed()) go('fee');
   else go('home');
 }
@@ -1448,6 +1461,63 @@ function checkFee() {
   });
 }
 function feeHref() { return FEE_URL + '#t=' + encodeURIComponent(S.token || ''); }
+
+// ---------- SAAAMA App: kumpulan app studio ----------
+const SURVEY_URL = 'https://saaamasurvey.netlify.app/';
+const KIT = { info: null, at: 0, busy: false, err: '' };
+const APP_ICONS = {
+  fee: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>',
+  survey: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 20V4h16v16zM4 10h7v10M11 4v6M15 14h5"/></svg>',
+  kit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v3h16v-3"/></svg>',
+};
+function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function kitCardFoot() {
+  if (KIT.err) return '<span class="app-meta">' + esc(KIT.err) + '</span>';
+  if (!KIT.info) return '<span class="app-meta">Checking the latest version…</span>';
+  if (KIT.info.none) return '<span class="app-meta">No file uploaded yet.</span>';
+  const v = KIT.info.version;
+  return '<button type="button" class="btn primary" data-action="kit-download"' + (KIT.busy ? ' disabled' : '') + '>' +
+      (KIT.busy ? 'Downloading…' : 'Download' + (v ? ' v' + esc(v) : '')) + '</button>' +
+    '<span class="app-meta num">' + fmtBytes(KIT.info.size || 0) + ', updated ' + esc(fmtDate(String(KIT.info.updated).slice(0, 10))) + '</span>';
+}
+function renderApps() {
+  const page = $('#page');
+  if (!page || S.view !== 'apps') return;
+  const card = (icon, title, ver, desc, foot) => '<section class="section app-card"><span class="app-mark">' + APP_ICONS[icon] + '</span>' +
+    '<h2>' + title + (ver ? ' <span class="app-ver num">v' + esc(ver) + '</span>' : '') + '</h2><p>' + desc + '</p><div class="app-foot">' + foot + '</div></section>';
+  page.innerHTML = '<div class="page-head"><div><h1>SAAAMA App</h1><p>Tools the studio uses alongside the Hub.</p></div></div>' +
+    '<div class="app-grid">' +
+      (feeAllowed() ? card('fee', 'Fee Proposal', '', 'Make and save fee proposals in the studio format, ready as PDF.',
+        '<a class="btn primary" href="' + esc(feeHref()) + '" target="_blank" rel="noopener" data-fee-link>Open</a><span class="app-only">Only visible to you</span>') : '') +
+      card('survey', 'SAAAMA Survey', '', 'Record room sizes, openings and heights on site, then export to SketchUp or CAD.',
+        '<a class="btn primary" href="' + SURVEY_URL + '" target="_blank" rel="noopener">Open</a><span class="app-meta">Opens in a new tab</span>') +
+      card('kit', 'SAAAMA KIT', KIT.info && !KIT.info.none ? KIT.info.version : '', 'The studio SketchUp extension. Install the .rbz from Extension Manager, Install Extension.', kitCardFoot()) +
+    '</div>';
+  if (!KIT.busy && (!KIT.info || Date.now() - KIT.at > 60000)) loadKitInfo();
+}
+function loadKitInfo() {
+  KIT.at = Date.now();
+  call('kitInfo', {}).then(info => { KIT.info = info; KIT.err = ''; })
+    .catch(err => { KIT.err = err.code === 'UNKNOWN_ACTION' ? 'Not set up on the server yet.' : err.code === 'SETUP' ? 'Not set up on the server yet.' : 'Couldn\'t check the version.'; })
+    .finally(() => { if (S.view === 'apps') renderApps(); });
+}
+async function downloadKit() {
+  if (KIT.busy) return;
+  KIT.busy = true; renderApps();
+  try {
+    const res = await call('kitDownload', {});
+    const bin = atob(res.data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = res.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if (KIT.info && res.version !== KIT.info.version) KIT.info = null; // ada versi lebih baru: cek ulang
+    toast('Downloaded ' + res.name + '.');
+  } catch (err) {
+    if (err.code !== 'AUTH') toast('Couldn\'t download SAAAMA KIT: ' + err.message, { error: true });
+  } finally { KIT.busy = false; renderApps(); }
+}
 
 async function refreshBootstrap() {
   const b = await call('bootstrap');
@@ -1791,7 +1861,7 @@ function renderSidebar() {
       '<button type="button" class="nav-item" data-action="go" data-view="home"' + (S.view === 'home' ? ' aria-current="page"' : '') + '>Overview</button>' +
       '<button type="button" class="nav-item" data-action="go" data-view="me"' + (S.view === 'me' ? ' aria-current="page"' : '') + '>My tasks' +
         (S.overview ? '<span class="count num">' + myOpen + '</span>' : '') + '</button>' +
-      (feeAllowed() ? '<a class="nav-item" href="' + esc(feeHref()) + '" target="_blank" rel="noopener" data-fee-link' + (S.view === 'fee' ? ' aria-current="page"' : '') + '>Fee Proposal</a>' : '') +
+      '<button type="button" class="nav-item" data-action="go" data-view="apps"' + (S.view === 'apps' || S.view === 'fee' ? ' aria-current="page"' : '') + '>SAAAMA App</button>' +
     '</nav>' +
     '<div><div class="nav-head"><h2>Project</h2><span>' +
       '<button type="button" class="btn small ghost" data-action="new-project" aria-label="New project or import a sheet">New</button></span></div>' +
@@ -1819,7 +1889,7 @@ function go(view) {
   store.set('view', view);
   closeNav(); setFeeMode(view === 'fee'); renderSidebar();
   if (view === 'fee') return;
-  if (view === 'me') renderMe(); else renderHome();
+  if (view === 'me') renderMe(); else if (view === 'apps') renderApps(); else renderHome();
   window.scrollTo(0, 0);
 }
 /** Fee Proposal tampil di dalam Hub (iframe). Iframe dibuat sekali, jadi isinya tidak hilang saat pindah menu. */
@@ -2254,7 +2324,7 @@ async function refreshAll() {
     renderSidebar();
     if (S.view === 'project' && S.projectId) {
       if (S.projects.some(p => p.id === S.projectId)) await openProject(S.projectId, S.tab, true); else go('home');
-    } else if (S.view === 'me') renderMe(); else renderHome();
+    } else if (S.view === 'me') renderMe(); else if (S.view === 'apps') renderApps(); else renderHome();
     toast('All data reloaded from Sheets.');
     prefetchAll();
   } catch (err) { handleError(err); }
@@ -3653,6 +3723,7 @@ function rerenderView() {
   if (S.view === 'project') render(true);
   else if (S.view === 'home') paintHome();
   else if (S.view === 'me') paintMe();
+  else if (S.view === 'apps') renderApps();
 }
 
 async function submitDrawer(e) {
@@ -3763,6 +3834,7 @@ document.addEventListener('click', async e => {
     case 'pick-buddy': closeNav(); openProfile(); break;
     case 'proj-filter': store.set('projFilter', el.dataset.v); renderSidebar(); break;
     case 'ov-sort': setOvSort(el.dataset.k); rerenderView(); { const b = $('.sort-btn[data-k="' + el.dataset.k + '"]'); if (b) b.focus(); } break;
+    case 'kit-download': downloadKit(); break;
     case 'ov-sort-reset': store.del(ovSortKey()); rerenderView(); break;
     case 'ov-view': setOvPref('ovview', el.dataset.v); OVTL_SCROLL = null; rerenderView(); break;
     case 'ovtl-scale': setOvPref('ovtl-scale', el.dataset.v); OVTL_SCROLL = null; rerenderView(); break;
