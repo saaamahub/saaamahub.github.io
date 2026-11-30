@@ -78,6 +78,7 @@ button { cursor: pointer; }
 .btn[disabled] { opacity: .5; cursor: default; }
 .notice { font-size: 12.5px; color: var(--muted); min-height: 1em; }
 .notice.err { color: var(--warn); }
+.notice a, .notice button.linkish { color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; }
 .ed-body { flex: 1; overflow: auto; padding: 8px 22px 60px; }
 
 .sec { border-bottom: 1px solid var(--line); padding: 16px 0 18px; display: grid; gap: 12px; }
@@ -220,6 +221,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
         <button class="btn ghost" id="btnSaveOver" type="button" hidden>Timpa versi ini</button>
         <button class="btn ghost" id="btnPdf" type="button">Unduh PDF</button>
         <button class="btn ghost" id="btnJson" type="button">Unduh file editable</button>
+        <button class="btn ghost" id="btnCanva" type="button" title="Buka proposal ini sebagai desain Canva yang bisa diedit">Edit di Canva ↗</button>
         <label class="btn ghost file-btn" for="importJson">Buka file<input id="importJson" type="file" accept=".json,application/json"></label>
       </div>
       <div class="notice" id="notice" role="status" aria-live="polite"></div>
@@ -715,12 +717,12 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     return d + '_SAAAMA_Fee Proposal_' + displayName(S.data).replace(/\s+/g, ' ').toUpperCase().replace(/[\\/:*?"<>|]/g, '');
   }
   function vName(n) { return 'V' + (n < 10 ? '0' + n : n); }
-  async function makePdfBlob() {
+  async function makePdfBlob(opts) {
     var d = viewData(), coverImg = null;
     if (d.coverPhoto) { coverImg = await coverForPdf(); if (!coverImg) d.coverPhoto = false; }
     E.images.coverPhoto = coverImg || E.images.coverPhoto;
     var L = E.layout(d);
-    var doc = E.toPDF(L.pages, coverImg);
+    var doc = E.toPDF(L.pages, coverImg, opts);
     return doc.output('blob');
   }
   function download(filename, data) {
@@ -749,6 +751,85 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     } catch (e) { notice('PDF gagal dibuat: ' + (e.message || e), true); }
     b.disabled = false;
   });
+  // ---------- Edit di Canva ----------
+  // Proposal dikirim ke Canva sebagai PDF (teks per baris, bisa diedit) lewat Canva Connect API di server Hub.
+  // Belum disambungkan ke Canva: PDF-nya diunduh dan Canva dibuka, tinggal Import file.
+  function canva(op, p) {
+    return api('feeCanva', Object.assign({ op: op }, p || {})).catch(function (e) {
+      if (e.code === 'AUTH') gateLogin('Sesi habis. Masuk lagi untuk melanjutkan.');
+      throw e;
+    });
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function openWaitTab() {
+    var w = null;
+    try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    if (w) {
+      try {
+        w.document.title = 'Membuka Canva…';
+        w.document.body.innerHTML = '<p style="font:15px/1.5 system-ui,sans-serif;color:#3B5E45;padding:32px">Menyiapkan proposal di Canva…<br><small style="color:#7B847D">Tab ini otomatis pindah ke Canva.</small></p>';
+        w.opener = null;
+      } catch (e) {}
+    }
+    return w;
+  }
+  function goTab(w, url, label) {
+    if (w && !w.closed) { w.location.href = url; return; }
+    // tab diblokir browser: kasih link yang bisa diklik
+    var n = $('notice'); n.className = 'notice';
+    n.innerHTML = esc(label) + ' <a href="' + esc(url) + '" target="_blank" rel="noopener">Buka di Canva ↗</a>';
+  }
+  var canvaBusy = false;
+  async function editInCanva(force) {
+    if (canvaBusy) return;
+    if (!S.online) { notice('Masuk dulu untuk membuka di Canva.', true); return; }
+    canvaBusy = true; $('btnCanva').disabled = true;
+    var w = (S.canva && !S.canva.configured) ? null : openWaitTab();
+    try {
+      notice('Menghubungi Canva…');
+      var st = S.canva = await canva('status');
+      if (!st.configured) { if (w) w.close(); await canvaManual(); return; }
+      if (!st.connected) {
+        var a = await canva('authUrl');
+        goTab(w, a.url, 'Sambungkan akun Canva dulu.');
+        notice('Sambungkan akun Canva di tab yang baru terbuka, lalu klik “Edit di Canva” lagi.');
+        return;
+      }
+      var saved = S.projectId && !S.dirty;
+      if (saved && !force) {
+        var look = await canva('lookup', { projectId: S.projectId, n: S.versionN });
+        if (look && look.editUrl) {
+          goTab(w, look.editUrl, 'Desain Canva v' + S.versionN + ' sudah ada.');
+          var n0 = $('notice'); n0.className = 'notice';
+          n0.innerHTML = 'Membuka desain Canva v' + S.versionN + ' yang sudah ada (dibuat ' + esc(look.created) + '). <button type="button" class="linkish" id="canvaRe">Impor ulang</button>';
+          $('canvaRe').addEventListener('click', function () { editInCanva(true); });
+          return;
+        }
+      }
+      notice('Menyusun PDF untuk Canva…');
+      var blob = await makePdfBlob({ flatText: true });
+      notice('Mengunggah ke Canva… (biasanya 10–30 detik)');
+      var title = (baseName() + (saved ? ' ' + vName(S.versionN) : '')).slice(0, 50);
+      var r = await canva('import', { data: await blobToB64(blob), title: title, projectId: saved ? S.projectId : null, n: saved ? S.versionN : null });
+      var t0 = Date.now();
+      while (r.jobId && Date.now() - t0 < 120000) { await sleep(2500); r = await canva('job', { jobId: r.jobId, projectId: saved ? S.projectId : null, n: saved ? S.versionN : null }); }
+      if (!r.editUrl) throw new Error('Canva belum selesai memproses. Coba lagi sebentar.');
+      goTab(w, r.editUrl, 'Desain Canva siap.');
+      if (w && !w.closed) notice('Terbuka di Canva sebagai desain baru' + (saved ? ' (' + vName(S.versionN) + ')' : '') + '. Hasil edit di Canva tidak mengubah versi di sini.');
+    } catch (e) {
+      if (w && !w.closed) w.close();
+      if (e.code === 'CANVA_AUTH') notice('Sambungan Canva habis. Klik “Edit di Canva” lagi untuk menyambungkan ulang.', true);
+      else if (e.code !== 'AUTH') notice('Gagal membuka di Canva: ' + e.message, true);
+    } finally { canvaBusy = false; $('btnCanva').disabled = false; }
+  }
+  /** Tanpa sambungan Canva: unduh PDF khusus Canva lalu buka Canva untuk Import file. */
+  async function canvaManual() {
+    var blob = await makePdfBlob({ flatText: true });
+    download(baseName() + '_CANVA.pdf', blob);
+    var n = $('notice'); n.className = 'notice';
+    n.innerHTML = 'PDF khusus Canva diunduh. Di Canva: <b>Create</b> → <b>Import file</b> → pilih file itu, teksnya bisa diedit. <a href="https://www.canva.com/" target="_blank" rel="noopener">Buka Canva ↗</a>';
+  }
+  $('btnCanva').addEventListener('click', function () { editInCanva(false); });
   $('btnJson').addEventListener('click', function () {
     var payload = { app: 'saaama-fee-proposal', format: 1, project: displayName(S.data), version: S.versionN, data: S.data };
     download(baseName() + '.json', JSON.stringify(payload, null, 2));
@@ -959,6 +1040,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
       await initEngine(a.signature);
       renderRail();
       setList(await fee('list'));
+      canva('status').then(function (st) { S.canva = st; }).catch(function () {});
     } catch (e) {
       if (e.code === 'AUTH' || e.code === 'UNKNOWN_ACTION') return;
       if (!S.online) gateShow('Tidak bisa terhubung ke Project Hub: ' + e.message, false);

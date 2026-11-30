@@ -646,7 +646,10 @@
   }
 
   // ---------- PDF renderer ----------
-  E.toPDF = function (pages, coverImgData) {
+  // opts.flatText: satu perintah teks per baris (tanpa dipecah per pasangan kerning),
+  // supaya saat PDF diimpor ke Canva teksnya jadi kotak teks utuh yang bisa diedit.
+  E.toPDF = function (pages, coverImgData, opts) {
+    opts = opts || {};
     var jsPDF = global.jspdf.jsPDF;
     var doc = new jsPDF({ unit: 'pt', format: [595.2756, 841.8898], compress: true });
     Object.keys(E.fontB64).forEach(function (k) {
@@ -661,6 +664,11 @@
         if (o.type === 'text') {
           doc.setFont('OS', o.fk); doc.setFontSize(o.size * S);
           var c = col(o.color); doc.setTextColor(c[0], c[1], c[2]);
+          if (opts.flatText) {
+            var whole = o.segs.map(function (sg) { return sg.t; }).join('');
+            if (whole) doc.text(whole, o.x * S, o.y * S, { baseline: 'alphabetic', charSpace: (o.ls || 0) * S });
+            return;
+          }
           o.segs.forEach(function (sg) {
             if (!sg.t) return;
             doc.text(sg.t, (o.x + sg.dx) * S, o.y * S, { baseline: 'alphabetic', charSpace: (o.ls || 0) * S });
