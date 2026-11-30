@@ -78,7 +78,6 @@ button { cursor: pointer; }
 .btn[disabled] { opacity: .5; cursor: default; }
 .notice { font-size: 12.5px; color: var(--muted); min-height: 1em; }
 .notice.err { color: var(--warn); }
-.notice a, .notice button.linkish { color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; }
 .ed-body { flex: 1; overflow: auto; padding: 8px 22px 60px; }
 
 .sec { border-bottom: 1px solid var(--line); padding: 16px 0 18px; display: grid; gap: 12px; }
@@ -103,6 +102,30 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
 .money .say { font-size: 13px; opacity: .9; }
 .money .was { font-size: 12.5px; opacity: .75; text-decoration: line-through; font-variant-numeric: tabular-nums; }
 
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+/* rincian fee */
+.fi { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.fi.off { background: repeating-linear-gradient(135deg, #fff 0 8px, var(--cream) 8px 9px); }
+.fi-h { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; }
+.fi-h b { color: var(--green); font-variant-numeric: tabular-nums; }
+.fi-tools { display: flex; gap: 4px; }
+.fi-tools .x { width: 28px; height: 32px; font-size: 13px; }
+.fi-kind { display: flex; flex-wrap: wrap; gap: 4px; }
+.fi-kind button { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.fi-kind button.on { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.fi-f { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
+.fi-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.fi-foot .amt { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; font-size: 13px; }
+.fi-foot .mini { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); }
+.fi-foot .mini input { width: 16px; height: 16px; accent-color: var(--green); }
+.fi-foot select { border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; background: #fff; color: var(--ink); max-width: 170px; }
+.fi-adds { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fi-adds select { border: 1px dashed var(--green); color: var(--green); border-radius: 8px; padding: 6px 8px; font-weight: 700; font-size: 12.5px; background: #fff; }
+details.fi-opt { border-top: 1px dashed var(--line); padding-top: 8px; }
+details.fi-opt summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 700; list-style: none; }
+details.fi-opt summary::before { content: '+ '; }
+details.fi-opt[open] summary::before { content: '− '; }
+details.fi-opt > div { display: grid; gap: 8px; margin-top: 8px; }
 .rows { display: grid; gap: 8px; }
 .row { display: grid; grid-template-columns: 1fr 74px 30px; gap: 8px; align-items: start; }
 .row.dur { grid-template-columns: 1fr 110px 30px; }
@@ -221,7 +244,6 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
         <button class="btn ghost" id="btnSaveOver" type="button" hidden>Timpa versi ini</button>
         <button class="btn ghost" id="btnPdf" type="button">Unduh PDF</button>
         <button class="btn ghost" id="btnJson" type="button">Unduh file editable</button>
-        <button class="btn ghost" id="btnCanva" type="button" title="Buka proposal ini sebagai desain Canva yang bisa diedit">Edit di Canva ↗</button>
         <label class="btn ghost file-btn" for="importJson">Buka file<input id="importJson" type="file" accept=".json,application/json"></label>
       </div>
       <div class="notice" id="notice" role="status" aria-live="polite"></div>
@@ -264,9 +286,26 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
 
       <div class="sec">
         <h2>investasi desain</h2>
-        <div class="seg" role="radiogroup" aria-label="Jenis harga">
+        <div class="seg three" role="radiogroup" aria-label="Jenis harga">
           <button type="button" data-mode="perm2">Harga per m²</button>
           <button type="button" data-mode="unit">Harga satuan</button>
+          <button type="button" data-mode="items">Rincian</button>
+        </div>
+        <div id="w_items" hidden style="display:grid;gap:10px">
+          <span class="hint">Susun fee dari beberapa komponen. Komponen koefisien bisa dihitung dari subtotal di atasnya atau dari komponen tertentu.</span>
+          <div class="rows" id="itemRows"></div>
+          <div class="fi-adds">
+            <button class="add" type="button" id="addItem">+ komponen</button>
+            <select id="presetPick" aria-label="Tambah dari preset"><option value="">+ dari preset…</option></select>
+          </div>
+          <div class="sub">
+            <label class="toggle"><input type="checkbox" id="bd_show"> Tampilkan rincian di proposal</label>
+            <div id="w_bd" style="display:grid;gap:10px">
+              <label class="toggle"><input type="checkbox" id="bd_formula"> Tampilkan rumus di tiap baris</label>
+              <label class="f">Judul rincian <input id="bd_title" placeholder="Rincian Fee Desain :"></label>
+            </div>
+            <span class="hint" id="bd_hint"></span>
+          </div>
         </div>
         <label class="f" id="w_perm2">Harga desain per m² (Rp) <input id="f_pricePerM2" inputmode="numeric" autocomplete="off"></label>
         <label class="f" id="w_unit" hidden>Harga satuan total (Rp) <input id="f_unitPrice" inputmode="numeric" autocomplete="off"></label>
@@ -370,7 +409,8 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
         { title: 'Design Development', items: ['Pengembangan desain 3D arsitektur dan interior', 'Detailing area & space planning', 'Pemilihan & material', 'MEP', 'Final 3D concept (rendering visual)'] },
         { title: 'Final design', items: ['Gambar kerja (tampak, denah, potongan) arsitektur PDF dan CAD', 'Schedule material _(finishing list)_'] }
       ],
-      pricing: { mode: 'perm2', pricePerM2: 200000, unitPrice: 0, cashbackOn: false, cashbackType: 'percent', cashbackValue: 20, cashbackShowPct: false, bonusOn: false, bonusItems: [] },
+      pricing: { mode: 'perm2', pricePerM2: 200000, unitPrice: 0, cashbackOn: false, cashbackType: 'percent', cashbackValue: 20, cashbackShowPct: false, bonusOn: false, bonusItems: [],
+        items: [], breakdown: { show: true, formula: true, title: '' } },
       terms: [
         { label: 'Down Payment – Commencement Fee ( Konsep desain layout + 3D Concept )', pct: 40 },
         { label: 'Milestone Design Development ( Pengembangan + Detailing Desain )', pct: 30 },
@@ -423,6 +463,8 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     var t = template(); d = d || {};
     var out = Object.assign(t, d);
     out.pricing = Object.assign(template().pricing, d.pricing || {});
+    out.pricing.items = Array.isArray(out.pricing.items) ? out.pricing.items : [];
+    out.pricing.breakdown = Object.assign({ show: true, formula: true, title: '' }, out.pricing.breakdown || {});
     return out;
   }
 
@@ -512,7 +554,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     pricingF.forEach(function (k) { var el = $('f_' + k); if (!el) return; if (el.type === 'checkbox') el.checked = !!d.pricing[k]; else if (MONEY[k]) el.value = grpDigits(d.pricing[k]).txt; else el.value = d.pricing[k] == null ? '' : d.pricing[k]; });
     $('f_bonusText').value = (d.pricing.bonusItems || []).join('\n');
     if (d.durationAuto !== false) $('f_durationTotal').value = autoDuration(d.duration) || d.durationTotal || '';
-    renderLists(); syncVisibility(); syncCover();
+    renderLists(); fillBreakdown(); syncVisibility(); syncCover();
   }
   simple.forEach(function (k) {
     var el = $('f_' + k); if (!el) return;
@@ -538,7 +580,18 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
   });
   $('f_bonusText').addEventListener('input', function () { S.data.pricing.bonusItems = this.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); changed(); });
   document.querySelectorAll('[data-mode]').forEach(function (b) {
-    b.addEventListener('click', function () { S.data.pricing.mode = b.dataset.mode; syncVisibility(); changed(); });
+    b.addEventListener('click', function () {
+      var p = S.data.pricing, was = p.mode;
+      p.mode = b.dataset.mode;
+      // pertama kali pakai Rincian: mulai dari harga yang sedang dipakai
+      if (p.mode === 'items' && !p.items.length) {
+        p.items.push(was === 'unit'
+          ? { id: newId(), kind: 'lump', label: 'Desain arsitektur', amount: +p.unitPrice || 0 }
+          : { id: newId(), kind: 'area', label: 'Desain arsitektur', area: '', rate: +p.pricePerM2 || 0 });
+        renderItems();
+      }
+      syncVisibility(); changed();
+    });
   });
   document.querySelectorAll('[data-lang]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -552,7 +605,8 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     document.querySelectorAll('[data-lang]').forEach(function (b) { var on = b.dataset.lang === (S.data.lang || 'id'); b.classList.toggle('on', on); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on); });
     var p = S.data.pricing;
     document.querySelectorAll('[data-mode]').forEach(function (b) { var on = b.dataset.mode === p.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.setAttribute('role', 'radio'); });
-    $('w_perm2').hidden = p.mode === 'unit'; $('w_unit').hidden = p.mode !== 'unit';
+    $('w_perm2').hidden = p.mode !== 'perm2'; $('w_unit').hidden = p.mode !== 'unit'; $('w_items').hidden = p.mode !== 'items';
+    $('w_bd').hidden = p.breakdown.show === false;
     $('w_cashback').hidden = !p.cashbackOn; $('w_bonus').hidden = !p.bonusOn;
   }
 
@@ -585,6 +639,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
       row.querySelector('.x').addEventListener('click', function () { d.duration.splice(i, 1); renderLists(); changed(); });
       dr.appendChild(row);
     });
+    renderItems();
     // scope
     var sr = $('scopeRows'); sr.innerHTML = '';
     d.scope.forEach(function (ph, i) {
@@ -600,6 +655,160 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
   $('addTerm').addEventListener('click', function () { S.data.terms.push({ label: 'Termin', pct: 0 }); renderLists(); changed(); });
   $('addDur').addEventListener('click', function () { S.data.duration.push({ label: '', value: '1 Minggu' }); renderLists(); changed(); });
   $('addPhase').addEventListener('click', function () { S.data.scope.push({ title: '', items: [] }); renderLists(); changed(); });
+
+  // ---------- rincian fee ----------
+  function newId() { return 'i' + Math.random().toString(36).slice(2, 9); }
+  var KINDS = [['area', 'Luas × tarif'], ['qty', 'Jumlah × harga'], ['coef', 'Koefisien'], ['lump', 'Lump sum']];
+  var ITEM_MONEY = { rate: 1, price: 1, amount: 1 };
+  function fld(i, k, label, val, ph, extra) {
+    var money = ITEM_MONEY[k];
+    var v = money ? grpDigits(val).txt : (val == null ? '' : val);
+    return '<label class="f">' + label + ' <input data-i="' + i + '" data-k="' + k + '" value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+      (money ? ' inputmode="numeric" autocomplete="off"' : extra || '') + '></label>';
+  }
+  function renderItems() {
+    var p = S.data.pricing, host = $('itemRows'); if (!host) return;
+    var calc = E.items(S.data);
+    host.innerHTML = '';
+    p.items.forEach(function (it, i) {
+      var r = calc.rows[i] || {};
+      var card = document.createElement('div'); card.className = 'fi' + (it.hidden ? ' off' : '');
+      var f = '';
+      if (it.kind === 'area') f = fld(i, 'area', 'Luas (m²)', it.area, (E.num(+S.data.area || 0)) + ' = luasan proyek', ' type="number" min="0" step="any" inputmode="decimal"') + fld(i, 'rate', 'Tarif per m² (Rp)', it.rate);
+      else if (it.kind === 'qty') f = fld(i, 'qty', 'Jumlah', it.qty, '0', ' type="number" min="0" step="any" inputmode="decimal"') + fld(i, 'unit', 'Satuan', it.unit, 'unit') + fld(i, 'price', 'Harga satuan (Rp)', it.price);
+      else if (it.kind === 'coef') {
+        var opts = '<option value="subtotal">subtotal di atas</option>' + p.items.slice(0, i).map(function (o, j) {
+          var cr = calc.rows[j] || {};
+          return '<option value="' + esc(o.id) + '"' + (it.of === o.id ? ' selected' : '') + '>' + esc((cr.letter ? cr.letter + '. ' : '– ') + (o.label || 'komponen ' + (j + 1))) + '</option>';
+        }).join('');
+        f = fld(i, 'qty', 'Kali', it.qty, '1', ' type="number" min="0" step="any" inputmode="decimal"') + fld(i, 'unit', 'Satuan', it.unit, 'unit') +
+          fld(i, 'pct', 'Koefisien (%)', it.pct, '0', ' type="number" min="0" step="any" inputmode="decimal"') +
+          '<label class="f" style="grid-column:1/-1">Dihitung dari <select data-i="' + i + '" data-k="of">' + opts + '</select></label>';
+      } else f = fld(i, 'amount', 'Nominal (Rp)', it.amount);
+      var vis = calc.display.filter(function (v) { return v.id !== it.id; });
+      var into = it.hidden && vis.length ? '<select data-i="' + i + '" data-k="into" aria-label="Digabung ke">' + vis.map(function (v) {
+        return '<option value="' + esc(v.id) + '"' + (it.into === v.id ? ' selected' : '') + '>gabung ke ' + esc(v.letter + '. ' + (v.label || '')) + '</option>';
+      }).join('') + '</select>' : '';
+      card.innerHTML =
+        '<div class="fi-h"><b>' + (r.letter ? r.letter + '.' : '–') + '</b><input class="in" data-i="' + i + '" data-k="label" value="' + esc(it.label || '') + '" placeholder="Nama komponen" aria-label="Nama komponen ' + (i + 1) + '">' +
+        '<span class="fi-tools"><button class="x" type="button" data-act="up" data-i="' + i + '" aria-label="Naikkan"' + (i ? '' : ' disabled') + '>↑</button><button class="x" type="button" data-act="down" data-i="' + i + '" aria-label="Turunkan"' + (i < p.items.length - 1 ? '' : ' disabled') + '>↓</button><button class="x" type="button" data-act="del" data-i="' + i + '" aria-label="Hapus komponen">×</button></span></div>' +
+        '<div class="fi-kind" role="radiogroup" aria-label="Cara hitung">' + KINDS.map(function (k) { return '<button type="button" data-act="kind" data-kind="' + k[0] + '" data-i="' + i + '" class="' + (it.kind === k[0] ? 'on' : '') + '">' + k[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="fi-f">' + f + '</div>' +
+        '<div class="fi-foot"><span class="amt" id="fi_a_' + i + '"></span><span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">' + into +
+          '<label class="mini"><input type="checkbox" data-i="' + i + '" data-k="show"' + (it.hidden ? '' : ' checked') + '> tampil di proposal</label></span></div>' +
+        '<details class="fi-opt"><summary>keterangan &amp; preset</summary><div>' +
+          fld(i, 'note', 'Keterangan di proposal', it.note, 'kosong = rumus otomatis') +
+          '<button class="add" type="button" data-act="preset" data-i="' + i + '">simpan sebagai preset</button></div></details>';
+      host.appendChild(card);
+    });
+    renderPresets();
+    updateItemAmounts();
+  }
+  function updateItemAmounts(m) {
+    if (S.data.pricing.mode !== 'items') return;
+    var calc = (m && m.items) || E.items(S.data), lang = S.data.lang === 'en' ? 'en' : 'id';
+    calc.rows.forEach(function (r, i) {
+      var a = $('fi_a_' + i); if (!a) return;
+      var f = E.formula(Object.assign({}, r, { merged: false }), S.data, E.STR[lang], calc.rows);
+      a.textContent = E.rupiah(r.amount) + (f && !r.it.note ? '  ·  ' + f : '');
+      a.title = r.merged ? 'Menampung komponen tersembunyi: ' + E.rupiah(r.shown) + ' di proposal' : '';
+    });
+    var hid = calc.rows.filter(function (r) { return r.hidden; }).length, bd = S.data.pricing.breakdown;
+    $('bd_hint').textContent = bd.show === false ? 'Proposal hanya menampilkan total.' :
+      hid ? hid + ' komponen tersembunyi digabung ke baris tujuannya. Baris itu tampil tanpa rumus supaya angkanya tetap cocok.' : '';
+  }
+  $('itemRows').addEventListener('input', function (e) {
+    var el = e.target, i = +el.dataset.i, k = el.dataset.k, it = S.data.pricing.items[i];
+    if (!it || !k || k === 'show' || el.tagName === 'SELECT') return;
+    if (ITEM_MONEY[k]) { var g = grpDigits(el.value); el.value = g.txt; it[k] = g.n; }
+    else if (el.type === 'number') it[k] = el.value === '' ? '' : +el.value;
+    else it[k] = el.value;
+    if (k === 'label' || k === 'area') { clearTimeout(S.relabel); S.relabel = setTimeout(function () { var a = document.activeElement, id = a && a.dataset && a.dataset.i, kk = a && a.dataset && a.dataset.k; renderItems(); var back = id != null && document.querySelector('#itemRows [data-i="' + id + '"][data-k="' + kk + '"]'); if (back) { back.focus(); try { back.setSelectionRange(back.value.length, back.value.length); } catch (er) {} } }, 600); }
+    changed();
+  });
+  $('itemRows').addEventListener('change', function (e) {
+    var el = e.target, i = +el.dataset.i, k = el.dataset.k, it = S.data.pricing.items[i];
+    if (!it) return;
+    if (k === 'show') { it.hidden = !el.checked; if (it.hidden && !it.into) delete it.into; }
+    else if (k === 'of' || k === 'into') it[k] = el.value;
+    else return;
+    renderItems(); changed();
+  });
+  $('itemRows').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var items = S.data.pricing.items, i = +b.dataset.i, it = items[i];
+    if (b.dataset.act === 'kind') {
+      it.kind = b.dataset.kind;
+      if (it.kind === 'coef' && !it.of) it.of = 'subtotal';
+    } else if (b.dataset.act === 'up' && i > 0) { items.splice(i - 1, 0, items.splice(i, 1)[0]); }
+    else if (b.dataset.act === 'down' && i < items.length - 1) { items.splice(i + 1, 0, items.splice(i, 1)[0]); }
+    else if (b.dataset.act === 'del') {
+      items.splice(i, 1);
+      items.forEach(function (o) { if (o.of === it.id) o.of = 'subtotal'; if (o.into === it.id) delete o.into; });
+    } else if (b.dataset.act === 'preset') { savePreset(it, i); return; }
+    else return;
+    fixRefs(); renderItems(); changed();
+  });
+  // komponen koefisien hanya boleh merujuk komponen di atasnya
+  function fixRefs() {
+    var items = S.data.pricing.items, seen = {};
+    items.forEach(function (o) { if (o.kind === 'coef' && o.of && o.of !== 'subtotal' && !seen[o.of]) o.of = 'subtotal'; seen[o.id] = 1; });
+  }
+  $('addItem').addEventListener('click', function () {
+    S.data.pricing.items.push({ id: newId(), kind: 'qty', label: '', qty: '', unit: '', price: 0 });
+    renderItems(); changed();
+    var ins = document.querySelectorAll('#itemRows [data-k="label"]'); if (ins.length) ins[ins.length - 1].focus();
+  });
+  // preset: bawaan (struktur saja, angka diisi sendiri) + preset sendiri di browser ini
+  var BUILTIN = [
+    { label: 'Pengulangan unit tipikal', kind: 'coef', qty: '', unit: 'unit', pct: '', of: 'first' },
+    { label: 'Gambar infrastruktur & siteplan', kind: 'coef', pct: '', of: 'subtotal' },
+    { label: 'Gambar tambahan', kind: 'qty', qty: '', unit: 'lembar', price: 0 },
+    { label: 'Kunjungan site', kind: 'qty', qty: '', unit: 'kali', price: 0 },
+    { label: 'Desain per m²', kind: 'area', area: '', rate: 0 },
+    { label: 'Biaya lain', kind: 'lump', amount: 0 }
+  ];
+  var PKEY = 'saaamafee:presets';
+  function myPresets() { try { return JSON.parse(localStorage.getItem(PKEY) || '[]'); } catch (e) { return []; } }
+  function renderPresets() {
+    var sel = $('presetPick'), mine = myPresets();
+    sel.innerHTML = '<option value="">+ dari preset…</option><optgroup label="Bawaan">' + BUILTIN.map(function (p, i) { return '<option value="b' + i + '">' + esc(p.label) + '</option>'; }).join('') + '</optgroup>' +
+      (mine.length ? '<optgroup label="Preset saya">' + mine.map(function (p, i) { return '<option value="m' + i + '">' + esc(p.label || 'tanpa nama') + '</option>'; }).join('') + '</optgroup><option value="manage">hapus preset saya…</option>' : '');
+  }
+  $('presetPick').addEventListener('change', function () {
+    var v = this.value; this.value = ''; if (!v) return;
+    if (v === 'manage') return managePresets();
+    var src = v[0] === 'b' ? BUILTIN[+v.slice(1)] : myPresets()[+v.slice(1)]; if (!src) return;
+    var items = S.data.pricing.items, it = clone(src); it.id = newId();
+    if (it.of === 'first') it.of = items.length ? items[0].id : 'subtotal';
+    else if (it.of === 'prev') it.of = items.length ? items[items.length - 1].id : 'subtotal';
+    items.push(it); renderItems(); changed();
+  });
+  function savePreset(it, i) {
+    var items = S.data.pricing.items, p = clone(it);
+    delete p.id; delete p.into; delete p.hidden;
+    if (p.of && p.of !== 'subtotal') p.of = items[0] && items[0].id === p.of ? 'first' : 'prev';
+    var mine = myPresets().filter(function (x) { return x.label !== p.label; }); mine.push(p);
+    try { localStorage.setItem(PKEY, JSON.stringify(mine)); } catch (e) {}
+    renderPresets(); notice('Preset “' + (p.label || 'tanpa nama') + '” disimpan di browser ini.');
+  }
+  function managePresets() {
+    var mine = myPresets();
+    ask('hapus preset saya', 'Centang preset yang mau dihapus.', 'Hapus', function () {
+      var del = Array.prototype.map.call(document.querySelectorAll('#mBody input:checked'), function (x) { return +x.value; });
+      try { localStorage.setItem(PKEY, JSON.stringify(mine.filter(function (x, i) { return del.indexOf(i) < 0; }))); } catch (e) {}
+      renderPresets();
+    });
+    $('mBody').innerHTML = mine.map(function (p, i) { return '<label class="toggle" style="font-weight:400"><input type="checkbox" value="' + i + '"> ' + esc(p.label || 'tanpa nama') + '</label>'; }).join('');
+  }
+  $('bd_show').addEventListener('change', function () { S.data.pricing.breakdown.show = this.checked; syncVisibility(); changed(); });
+  $('bd_formula').addEventListener('change', function () { S.data.pricing.breakdown.formula = this.checked; changed(); });
+  $('bd_title').addEventListener('input', function () { S.data.pricing.breakdown.title = this.value; changed(); });
+  function fillBreakdown() {
+    var bd = S.data.pricing.breakdown;
+    $('bd_show').checked = bd.show !== false; $('bd_formula').checked = bd.formula !== false; $('bd_title').value = bd.title || '';
+    $('bd_title').placeholder = E.STR[S.data.lang === 'en' ? 'en' : 'id'].bdTitle;
+  }
 
   // ---------- cover ----------
   document.querySelectorAll('[data-cover]').forEach(function (b) {
@@ -688,6 +897,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     if (p.cashbackOn) h += '<span class="was">' + E.rupiah(m.base) + '</span>';
     h += '<span class="big">' + E.rupiah(m.final) + '</span><span class="say">' + E.terbilang(m.final, S.data.lang) + '</span>';
     mb.innerHTML = h;
+    updateItemAmounts(m);
     // term amounts + sum
     S.data.terms.forEach(function (t, i) { var a = $('term_a_' + i); if (a) a.textContent = E.rupiah(m.terms[i] || 0) + ' · ' + E.terbilang(m.terms[i] || 0, S.data.lang); });
     var ps = $('pctSum'); ps.textContent = 'total ' + E.num(m.pctSum) + '%'; ps.className = 'sum' + (Math.abs(m.pctSum - 100) > 0.001 ? ' bad' : '');
@@ -717,12 +927,12 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     return d + '_SAAAMA_Fee Proposal_' + displayName(S.data).replace(/\s+/g, ' ').toUpperCase().replace(/[\\/:*?"<>|]/g, '');
   }
   function vName(n) { return 'V' + (n < 10 ? '0' + n : n); }
-  async function makePdfBlob(opts) {
+  async function makePdfBlob() {
     var d = viewData(), coverImg = null;
     if (d.coverPhoto) { coverImg = await coverForPdf(); if (!coverImg) d.coverPhoto = false; }
     E.images.coverPhoto = coverImg || E.images.coverPhoto;
     var L = E.layout(d);
-    var doc = E.toPDF(L.pages, coverImg, opts);
+    var doc = E.toPDF(L.pages, coverImg);
     return doc.output('blob');
   }
   function download(filename, data) {
@@ -751,85 +961,6 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
     } catch (e) { notice('PDF gagal dibuat: ' + (e.message || e), true); }
     b.disabled = false;
   });
-  // ---------- Edit di Canva ----------
-  // Proposal dikirim ke Canva sebagai PDF (teks per baris, bisa diedit) lewat Canva Connect API di server Hub.
-  // Belum disambungkan ke Canva: PDF-nya diunduh dan Canva dibuka, tinggal Import file.
-  function canva(op, p) {
-    return api('feeCanva', Object.assign({ op: op }, p || {})).catch(function (e) {
-      if (e.code === 'AUTH') gateLogin('Sesi habis. Masuk lagi untuk melanjutkan.');
-      throw e;
-    });
-  }
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function openWaitTab() {
-    var w = null;
-    try { w = window.open('', '_blank'); } catch (e) { w = null; }
-    if (w) {
-      try {
-        w.document.title = 'Membuka Canva…';
-        w.document.body.innerHTML = '<p style="font:15px/1.5 system-ui,sans-serif;color:#3B5E45;padding:32px">Menyiapkan proposal di Canva…<br><small style="color:#7B847D">Tab ini otomatis pindah ke Canva.</small></p>';
-        w.opener = null;
-      } catch (e) {}
-    }
-    return w;
-  }
-  function goTab(w, url, label) {
-    if (w && !w.closed) { w.location.href = url; return; }
-    // tab diblokir browser: kasih link yang bisa diklik
-    var n = $('notice'); n.className = 'notice';
-    n.innerHTML = esc(label) + ' <a href="' + esc(url) + '" target="_blank" rel="noopener">Buka di Canva ↗</a>';
-  }
-  var canvaBusy = false;
-  async function editInCanva(force) {
-    if (canvaBusy) return;
-    if (!S.online) { notice('Masuk dulu untuk membuka di Canva.', true); return; }
-    canvaBusy = true; $('btnCanva').disabled = true;
-    var w = (S.canva && !S.canva.configured) ? null : openWaitTab();
-    try {
-      notice('Menghubungi Canva…');
-      var st = S.canva = await canva('status');
-      if (!st.configured) { if (w) w.close(); await canvaManual(); return; }
-      if (!st.connected) {
-        var a = await canva('authUrl');
-        goTab(w, a.url, 'Sambungkan akun Canva dulu.');
-        notice('Sambungkan akun Canva di tab yang baru terbuka, lalu klik “Edit di Canva” lagi.');
-        return;
-      }
-      var saved = S.projectId && !S.dirty;
-      if (saved && !force) {
-        var look = await canva('lookup', { projectId: S.projectId, n: S.versionN });
-        if (look && look.editUrl) {
-          goTab(w, look.editUrl, 'Desain Canva v' + S.versionN + ' sudah ada.');
-          var n0 = $('notice'); n0.className = 'notice';
-          n0.innerHTML = 'Membuka desain Canva v' + S.versionN + ' yang sudah ada (dibuat ' + esc(look.created) + '). <button type="button" class="linkish" id="canvaRe">Impor ulang</button>';
-          $('canvaRe').addEventListener('click', function () { editInCanva(true); });
-          return;
-        }
-      }
-      notice('Menyusun PDF untuk Canva…');
-      var blob = await makePdfBlob({ flatText: true });
-      notice('Mengunggah ke Canva… (biasanya 10–30 detik)');
-      var title = (baseName() + (saved ? ' ' + vName(S.versionN) : '')).slice(0, 50);
-      var r = await canva('import', { data: await blobToB64(blob), title: title, projectId: saved ? S.projectId : null, n: saved ? S.versionN : null });
-      var t0 = Date.now();
-      while (r.jobId && Date.now() - t0 < 120000) { await sleep(2500); r = await canva('job', { jobId: r.jobId, projectId: saved ? S.projectId : null, n: saved ? S.versionN : null }); }
-      if (!r.editUrl) throw new Error('Canva belum selesai memproses. Coba lagi sebentar.');
-      goTab(w, r.editUrl, 'Desain Canva siap.');
-      if (w && !w.closed) notice('Terbuka di Canva sebagai desain baru' + (saved ? ' (' + vName(S.versionN) + ')' : '') + '. Hasil edit di Canva tidak mengubah versi di sini.');
-    } catch (e) {
-      if (w && !w.closed) w.close();
-      if (e.code === 'CANVA_AUTH') notice('Sambungan Canva habis. Klik “Edit di Canva” lagi untuk menyambungkan ulang.', true);
-      else if (e.code !== 'AUTH') notice('Gagal membuka di Canva: ' + e.message, true);
-    } finally { canvaBusy = false; $('btnCanva').disabled = false; }
-  }
-  /** Tanpa sambungan Canva: unduh PDF khusus Canva lalu buka Canva untuk Import file. */
-  async function canvaManual() {
-    var blob = await makePdfBlob({ flatText: true });
-    download(baseName() + '_CANVA.pdf', blob);
-    var n = $('notice'); n.className = 'notice';
-    n.innerHTML = 'PDF khusus Canva diunduh. Di Canva: <b>Create</b> → <b>Import file</b> → pilih file itu, teksnya bisa diedit. <a href="https://www.canva.com/" target="_blank" rel="noopener">Buka Canva ↗</a>';
-  }
-  $('btnCanva').addEventListener('click', function () { editInCanva(false); });
   $('btnJson').addEventListener('click', function () {
     var payload = { app: 'saaama-fee-proposal', format: 1, project: displayName(S.data), version: S.versionN, data: S.data };
     download(baseName() + '.json', JSON.stringify(payload, null, 2));
@@ -1040,7 +1171,6 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-wid
       await initEngine(a.signature);
       renderRail();
       setList(await fee('list'));
-      canva('status').then(function (st) { S.canva = st; }).catch(function () {});
     } catch (e) {
       if (e.code === 'AUTH' || e.code === 'UNKNOWN_ACTION') return;
       if (!S.online) gateShow('Tidak bisa terhubung ke Project Hub: ' + e.message, false);

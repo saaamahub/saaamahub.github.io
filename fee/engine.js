@@ -270,10 +270,60 @@
   };
 
   // ---------- money ----------
+  /* Rincian Fee (pricing.mode 'items'). Tiap komponen:
+       kind 'area' : luas (kosong = luasan proyek) × rate
+       kind 'qty'  : qty × price (unit = satuan bebas)
+       kind 'coef' : qty × pct% × dasar; dasar = 'subtotal' (jumlah komponen di atasnya) atau id komponen di atasnya
+       kind 'lump' : amount
+     hidden: tetap dihitung, di proposal digabung ke komponen 'into' (default komponen tampil pertama).
+     note: kalau diisi, menggantikan rumus otomatis di proposal. */
+  function blankNum(v) { return v === '' || v == null; }
+  E.items = function (d) {
+    var p = d.pricing || {}, rows = [], byId = {}, run = 0;
+    (p.items || []).forEach(function (it) {
+      var amt = 0, area = blankNum(it.area) ? (+d.area || 0) : +it.area, qty = blankNum(it.qty) ? 1 : +it.qty, base = 0;
+      if (it.kind === 'area') amt = area * (+it.rate || 0);
+      else if (it.kind === 'qty') amt = (blankNum(it.qty) ? 0 : +it.qty) * (+it.price || 0);
+      else if (it.kind === 'coef') {
+        base = (!it.of || it.of === 'subtotal') ? run : (byId[it.of] ? byId[it.of].amount : 0);
+        amt = qty * (+it.pct || 0) / 100 * base;
+      } else amt = +it.amount || 0;
+      amt = Math.round(amt * 100) / 100;
+      var r = { id: it.id, it: it, label: it.label || '', amount: amt, area: area, qty: qty, base: base, hidden: !!it.hidden };
+      rows.push(r); if (it.id) byId[it.id] = r; run += amt;
+    });
+    // tampilan proposal: komponen tersembunyi digabung ke komponen tampil
+    var vis = rows.filter(function (r) { return !r.hidden; });
+    vis.forEach(function (r, i) { r.letter = String.fromCharCode(97 + i); r.shown = r.amount; r.merged = false; });
+    rows.filter(function (r) { return r.hidden; }).forEach(function (r) {
+      var t = vis.filter(function (v) { return v.id && v.id === r.it.into; })[0] || vis[0];
+      if (t) { t.shown = Math.round((t.shown + r.amount) * 100) / 100; t.merged = true; }
+    });
+    return { rows: rows, display: vis, total: Math.round(run * 100) / 100 };
+  };
+  E.formula = function (r, d, S, all) {
+    var it = r.it, n = E.num;
+    if (it.note) return it.note;
+    if (r.merged) return '';
+    var unit = it.unit || 'unit';
+    if (it.kind === 'area') return n(r.area) + ' m² × Rp ' + n(+it.rate || 0);
+    if (it.kind === 'qty') return n(blankNum(it.qty) ? 0 : +it.qty) + ' ' + unit + ' × Rp ' + n(+it.price || 0);
+    if (it.kind === 'coef') {
+      var ref = S.bdSubtotal;
+      if (it.of && it.of !== 'subtotal') {
+        var t = (all || []).filter(function (x) { return x.id === it.of; })[0];
+        ref = t ? (t.hidden || !t.letter ? t.label : S.bdItem + ' ' + t.letter) : '–';
+      }
+      return (r.qty !== 1 ? n(r.qty) + ' ' + unit + ' × ' : '') + n(+it.pct || 0) + '% × ' + ref;
+    }
+    return '';
+  };
+
   E.compute = function (d) {
     var p = d.pricing || {};
     var area = +d.area || 0;
-    var base = p.mode === 'unit' ? (+p.unitPrice || 0) : area * (+p.pricePerM2 || 0);
+    var items = p.mode === 'items' ? E.items(d) : null;
+    var base = items ? items.total : p.mode === 'unit' ? (+p.unitPrice || 0) : area * (+p.pricePerM2 || 0);
     var cb = 0;
     if (p.cashbackOn) {
       cb = p.cashbackType === 'nominal' ? (+p.cashbackValue || 0) : base * (+p.cashbackValue || 0) / 100;
@@ -281,7 +331,7 @@
     var fin = base - cb;
     var terms = (d.terms || []).map(function (t) { return Math.round(fin * (+t.pct || 0) / 100 * 100) / 100; });
     var pctSum = (d.terms || []).reduce(function (a, t) { return a + (+t.pct || 0); }, 0);
-    return { base: base, cashback: cb, final: fin, terms: terms, pctSum: pctSum };
+    return { base: base, cashback: cb, final: fin, terms: terms, pctSum: pctSum, items: items };
   };
 
   // ---------- shared page pieces ----------
@@ -333,7 +383,8 @@
       s2: '2.  Ruang Lingkup Pekerjaan',
       s3: '3.  Investasi Desain ( Fee Proposal )',
       areaCalc: 'Luas Area Design Terhitung : ', perM2: 'Harga Desain per m² : ',
-      totalFee: 'TOTAL FEE DESAIN ARSITEKTUR ( ', afterCb: 'Fee After Cashback',
+      totalFee: 'TOTAL FEE DESAIN ARSITEKTUR ( ', totalFeeOnly: 'TOTAL FEE DESAIN ARSITEKTUR', afterCb: 'Fee After Cashback',
+      bdTitle: 'Rincian Fee Desain :', bdSubtotal: 'subtotal', bdItem: 'poin',
       cbNote: 'Client mendapatkan fasilitas cashback apabila scope pekerjaan dilanjutkan sampai tahap konstruksi.',
       bonusIntro: 'Nilai tersebut sudah termasuk beberapa fasilitas tambahan seperti :',
       s4a: '4.  ', s4b: 'Term Of Payment', tableHead: 'Tahap Pembayaran Persentase Nominal',
@@ -360,7 +411,8 @@
       s2: '2.  Scope of Work',
       s3: '3.  Design Investment ( Fee Proposal )',
       areaCalc: 'Calculated Design Area : ', perM2: 'Design Fee per m² : ',
-      totalFee: 'TOTAL ARCHITECTURAL DESIGN FEE ( ', afterCb: 'Fee After Cashback',
+      totalFee: 'TOTAL ARCHITECTURAL DESIGN FEE ( ', totalFeeOnly: 'TOTAL ARCHITECTURAL DESIGN FEE', afterCb: 'Fee After Cashback',
+      bdTitle: 'Design Fee Breakdown :', bdSubtotal: 'subtotal', bdItem: 'item',
       cbNote: 'The client is entitled to this cashback if the scope of work continues through to the construction stage.',
       bonusIntro: 'This fee already includes the following additional facilities :',
       s4a: '4.  ', s4b: 'Terms Of Payment', tableHead: 'Payment Stage Percentage Amount',
@@ -482,13 +534,31 @@
   function sec3(d, S, money, top) {
     var it = [], L = 54.2473, B = 76.4702, fs = FS, p = d.pricing || {}, lang = d.lang;
     push(it, block({ x: L, top: top, width: 685.2, fs: fs, lh: 1.78, paras: [P([R(S.s3, 700)])] }).items);
-    var areaTxt = E.num(+d.area || 0) + ' m2', inv = [];
-    if (p.mode !== 'unit') {
+    var areaTxt = E.num(+d.area || 0) + ' m2', inv = [], invTop = top + 25.1227;
+    if (p.mode === 'items') {
+      var bd = p.breakdown || {}, rows = money.items ? money.items.display : [];
+      if (bd.show !== false && rows.length) {
+        var bp = [P([R(bd.title || S.bdTitle, 300)])];
+        rows.forEach(function (r, i) {
+          var f = bd.formula !== false ? E.formula(r, d, S, money.items.rows) : '';
+          var runs = [R(' ' + (r.label || '–') + (f ? ' ' : ''), 300)];
+          if (f) runs.push(R('( ' + f + ' )', 300, { i: true }));
+          bp.push(P(runs, { list: { type: 'alpha', level: 1, n: i + 1 } }));
+        });
+        var bb = block({ x: B, top: invTop, width: E.TOTAL_X - B - 14, fs: fs, lh: 1.78, paras: bp });
+        bb.lines.forEach(function (ln) {
+          if (ln.paraIndex >= 1 && ln.line === 0) push(it, block({ x: E.TOTAL_X, top: ln.top - 1.9667, width: 160, fs: fs, lh: 1.78, paras: [P([R(E.rupiah(rows[ln.paraIndex - 1].shown), 700)])] }).items);
+        });
+        push(it, bb.items);
+        invTop += (bb.nLines + 1) * bb.adv;
+      }
+      inv.push(P([R(+d.area > 0 ? S.totalFee + areaTxt + ')' : S.totalFeeOnly, 700)]));
+    } else if (p.mode !== 'unit') {
       inv.push(P([R(S.areaCalc + areaTxt, 300)]));
       inv.push(P([R(S.perM2, 300), R('Rp. ' + E.num(+p.pricePerM2 || 0) + ' / m²', 700)]));
       inv.push(BLANK);
     }
-    inv.push(P([R(S.totalFee + areaTxt + ')', 700)]));
+    if (p.mode !== 'items') inv.push(P([R(S.totalFee + areaTxt + ')', 700)]));
     inv.push(P([R(E.rupiah(money.base) + ' ( ' + E.terbilang(money.base, lang) + ' )', 700)]));
     if (p.cashbackOn) {
       inv.push(BLANK);
@@ -506,9 +576,9 @@
       inv.push(P([R(S.bonusIntro, 400)]));
       p.bonusItems.filter(Boolean).forEach(function (b) { inv.push(P(md(b, 700), { list: { type: 'disc', level: 1 } })); });
     }
-    var ib = block({ x: B, top: top + 25.1227, width: 685.2062, fs: fs, lh: 1.78, paras: inv });
+    var ib = block({ x: B, top: invTop, width: 685.2062, fs: fs, lh: 1.78, paras: inv });
     push(it, ib.items);
-    return { items: it, height: 25.1227 + ib.height };
+    return { items: it, height: invTop - top + ib.height };
   }
 
   function sec4(d, S, money, T4) {
@@ -646,10 +716,7 @@
   }
 
   // ---------- PDF renderer ----------
-  // opts.flatText: satu perintah teks per baris (tanpa dipecah per pasangan kerning),
-  // supaya saat PDF diimpor ke Canva teksnya jadi kotak teks utuh yang bisa diedit.
-  E.toPDF = function (pages, coverImgData, opts) {
-    opts = opts || {};
+  E.toPDF = function (pages, coverImgData) {
     var jsPDF = global.jspdf.jsPDF;
     var doc = new jsPDF({ unit: 'pt', format: [595.2756, 841.8898], compress: true });
     Object.keys(E.fontB64).forEach(function (k) {
@@ -664,11 +731,6 @@
         if (o.type === 'text') {
           doc.setFont('OS', o.fk); doc.setFontSize(o.size * S);
           var c = col(o.color); doc.setTextColor(c[0], c[1], c[2]);
-          if (opts.flatText) {
-            var whole = o.segs.map(function (sg) { return sg.t; }).join('');
-            if (whole) doc.text(whole, o.x * S, o.y * S, { baseline: 'alphabetic', charSpace: (o.ls || 0) * S });
-            return;
-          }
           o.segs.forEach(function (sg) {
             if (!sg.t) return;
             doc.text(sg.t, (o.x + sg.dx) * S, o.y * S, { baseline: 'alphabetic', charSpace: (o.ls || 0) * S });
