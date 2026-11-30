@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SAAAMA Hub">
 <title>Studio SAAAMA · Project Hub</title>
-<script>window.HUB_API = "https://script.google.com/macros/s/AKfycbyP2jilSa_YoqVroYIaqd3am96WO_LP7cX2ytUKd4uJmd7f8K-Mi6rcpJUT9Yz5IXza/exec"; window.HUB_VERSION = "20261130-202251"; window.HUB_STORE_PREFIX = "saaamapv:";</script>
+<script>window.HUB_API = "https://script.google.com/macros/s/AKfycbyP2jilSa_YoqVroYIaqd3am96WO_LP7cX2ytUKd4uJmd7f8K-Mi6rcpJUT9Yz5IXza/exec"; window.HUB_VERSION = "20261130-204158"; window.HUB_STORE_PREFIX = "saaamapv:";</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.3.0/latin-300.css">
@@ -1464,7 +1464,7 @@ function feeHref() { return FEE_URL + '#t=' + encodeURIComponent(S.token || '');
 
 // ---------- SAAAMA App: kumpulan app studio ----------
 const SURVEY_URL = 'https://saaamasurvey.netlify.app/';
-const KIT = { info: null, at: 0, busy: false, err: '' };
+const KIT = { info: null, at: 0, busy: false, err: '', pct: 0 };
 const APP_ICONS = {
   fee: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>',
   survey: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 20V4h16v16zM4 10h7v10M11 4v6M15 14h5"/></svg>',
@@ -1477,7 +1477,7 @@ function kitCardFoot() {
   if (KIT.info.none) return '<span class="app-meta">No file uploaded yet.</span>';
   const v = KIT.info.version;
   return '<button type="button" class="btn primary" data-action="kit-download"' + (KIT.busy ? ' disabled' : '') + '>' +
-      (KIT.busy ? 'Downloading…' : 'Download' + (v ? ' v' + esc(v) : '')) + '</button>' +
+      (KIT.busy ? 'Downloading… ' + KIT.pct + '%' : 'Download' + (v ? ' v' + esc(v) : '')) + '</button>' +
     '<span class="app-meta num">' + fmtBytes(KIT.info.size || 0) + ', updated ' + esc(fmtDate(String(KIT.info.updated).slice(0, 10))) + '</span>';
 }
 function renderApps() {
@@ -1501,20 +1501,49 @@ function loadKitInfo() {
     .catch(err => { KIT.err = err.code === 'UNKNOWN_ACTION' ? 'Not set up on the server yet.' : err.code === 'SETUP' ? 'Not set up on the server yet.' : 'Couldn\'t check the version.'; })
     .finally(() => { if (S.view === 'apps') renderApps(); });
 }
+function b64Bytes(b64) { const bin = atob(b64), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+/** File besar diambil per potongan (3 sekaligus), lalu disambung di browser. */
+async function kitByChunks(info) {
+  const size = info.size, step = info.chunk || 6291456, offsets = [];
+  for (let o = 0; o < size; o += step) offsets.push(o);
+  const parts = new Array(offsets.length);
+  let done = 0, next = 0;
+  const worker = async () => {
+    while (next < offsets.length) {
+      const i = next++;
+      let res, tries = 0;
+      for (;;) {
+        try { res = await call('kitChunk', { id: info.id, offset: offsets[i] }); break; }
+        catch (err) { if (err.code === 'AUTH' || err.code === 'SETUP' || err.code === 'NOT_FOUND' || err.code === 'UNKNOWN_ACTION' || ++tries > 2) throw err; }
+      }
+      parts[i] = b64Bytes(res.data);
+      done += parts[i].length;
+      KIT.pct = Math.min(99, Math.round(done / size * 100)); renderApps();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return { name: info.name, version: info.version, parts: parts };
+}
 async function downloadKit() {
   if (KIT.busy) return;
-  KIT.busy = true; renderApps();
+  KIT.busy = true; KIT.pct = 0; renderApps();
   try {
-    const res = await call('kitDownload', {});
-    const bin = atob(res.data), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    let res;
+    if (!KIT.info || !KIT.info.id) KIT.info = await call('kitInfo', {});
+    try { res = await kitByChunks(KIT.info); }
+    catch (err) {
+      if (err.code !== 'UNKNOWN_ACTION') throw err;
+      const one = await call('kitDownload', {}); // server versi lama: sekali ambil
+      res = { name: one.name, version: one.version, parts: [b64Bytes(one.data)] };
+    }
+    const url = URL.createObjectURL(new Blob(res.parts, { type: 'application/octet-stream' }));
     const a = document.createElement('a');
     a.href = url; a.download = res.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    if (KIT.info && res.version !== KIT.info.version) KIT.info = null; // ada versi lebih baru: cek ulang
+    KIT.pct = 100;
     toast('Downloaded ' + res.name + '.');
   } catch (err) {
+    if (err.code === 'NOT_FOUND') KIT.info = null; // ada versi baru di folder: cek ulang
     if (err.code !== 'AUTH') toast('Couldn\'t download SAAAMA KIT: ' + err.message, { error: true });
   } finally { KIT.busy = false; renderApps(); }
 }
